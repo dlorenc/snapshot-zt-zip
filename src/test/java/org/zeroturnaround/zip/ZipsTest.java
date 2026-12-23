@@ -21,6 +21,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Set;
@@ -61,15 +62,78 @@ public class ZipsTest extends TestCase {
     assertTrue(ZipUtil.containsEntry(dest, fileName));
   }
 
+  public void testAddDirectoryEntry() throws IOException {
+    assertDirectorySourceAddsDirectoryEntry("somedir", true);
+  }
+
+  public void testAddDirectoryEntryWithTrailingSlash() throws IOException {
+    assertDirectorySourceAddsDirectoryEntry("somedir/", true);
+  }
+
+  public void testAddEmptyDirectoryEntry() throws IOException {
+    assertDirectorySourceAddsDirectoryEntry("somedir", false);
+  }
+
+  /**
+   * Adds a directory {@link FileSource} under the given path and asserts it lands as the
+   * directory entry "somedir/" (regardless of whether the caller's path had a trailing slash).
+   *
+   * @param sourcePath the path passed to the FileSource
+   * @param withChild whether the directory should contain a child file
+   */
+  private void assertDirectorySourceAddsDirectoryEntry(String sourcePath, boolean withChild) throws IOException {
+    File dir = Files.createTempDirectory("ztzip").toFile();
+    File dest = File.createTempFile("temp", ".zip");
+    try {
+      if (withChild) {
+        new File(dir, "child.txt").createNewFile();
+      }
+
+      Zips.create().destination(dest).addEntry(new FileSource(sourcePath, dir)).process();
+
+      assertTrue("Result zip is missing directory entry 'somedir/'", ZipUtil.containsEntry(dest, "somedir/"));
+    }
+    finally {
+      FileUtils.deleteQuietly(dir);
+      FileUtils.deleteQuietly(dest);
+    }
+  }
+
+  public void testAddDirectoryAndFileEntries() throws IOException {
+    File dir = Files.createTempDirectory("ztzip").toFile();
+    File dest = File.createTempFile("temp", ".zip");
+    try {
+      new File(dir, "child.txt").createNewFile();
+
+      // An existing regular file added alongside the directory: a directory source has a
+      // null stream while a file source has real content, so this proves the directory fix
+      // does not break a normal file entry and that both kinds of entry coexist in one zip.
+      String fileName = "TestFile.txt";
+      File file = new File("src/test/resources/" + fileName);
+
+      Zips.create().destination(dest)
+          .addEntry(new FileSource("somedir", dir))
+          .addEntry(new FileSource(fileName, file))
+          .process();
+
+      assertTrue("Result zip is missing directory entry 'somedir/'", ZipUtil.containsEntry(dest, "somedir/"));
+      assertTrue("Result zip is missing file entry '" + fileName + "'", ZipUtil.containsEntry(dest, fileName));
+    }
+    finally {
+      FileUtils.deleteQuietly(dir);
+      FileUtils.deleteQuietly(dest);
+    }
+  }
+
   public void testRemoveEntry() throws IOException {
     File src = new File(MainExamplesTest.DEMO_ZIP);
 
     File dest = File.createTempFile("temp", ".zip");
     try {
       Zips.get(src).removeEntry("bar.txt").destination(dest).process();
-      assertTrue("Result zip misses entry 'foo.txt'", ZipUtil.containsEntry(dest, "foo.txt"));
-      assertTrue("Result zip misses entry 'foo1.txt'", ZipUtil.containsEntry(dest, "foo1.txt"));
-      assertTrue("Result zip misses entry 'foo2.txt'", ZipUtil.containsEntry(dest, "foo2.txt"));
+      assertTrue("Result zip is missing entry 'foo.txt'", ZipUtil.containsEntry(dest, "foo.txt"));
+      assertTrue("Result zip is missing entry 'foo1.txt'", ZipUtil.containsEntry(dest, "foo1.txt"));
+      assertTrue("Result zip is missing entry 'foo2.txt'", ZipUtil.containsEntry(dest, "foo2.txt"));
       assertFalse("Result zip still contains 'bar.txt'", ZipUtil.containsEntry(dest, "bar.txt"));
     }
     finally {
@@ -86,8 +150,8 @@ public class ZipsTest extends TestCase {
 
       assertFalse("Result zip still contains 'bar.txt'", ZipUtil.containsEntry(dest, "bar.txt"));
       assertFalse("Result zip still contains dir 'a/b'", ZipUtil.containsEntry(dest, "a/b"));
-      assertTrue("Result doesn't containt 'attic'", ZipUtil.containsEntry(dest, "attic/treasure.txt"));
-      assertTrue("Entry whose prefix is dir name is removed too: 'b.txt'", ZipUtil.containsEntry(dest, "a/b.txt"));
+      assertTrue("Result doesn't contain 'attic'", ZipUtil.containsEntry(dest, "attic/treasure.txt"));
+      assertTrue("Entry 'a/b.txt' should be preserved when removing dir 'a/b'", ZipUtil.containsEntry(dest, "a/b.txt"));
       assertFalse("Entry in a removed dir is still there: 'a/b/c.txt'", ZipUtil.containsEntry(dest, "a/b/c.txt"));
 
     }
@@ -107,8 +171,8 @@ public class ZipsTest extends TestCase {
 
       assertFalse("Result zip still contains 'bar.txt'", ZipUtil.containsEntry(dest, "bar.txt"));
       assertFalse("Result zip still contains dir 'a/b'", ZipUtil.containsEntry(dest, "a/b"));
-      assertTrue("Result doesn't containt 'attic'", ZipUtil.containsEntry(dest, "attic/treasure.txt"));
-      assertTrue("Entry whose prefix is dir name is removed too: 'b.txt'", ZipUtil.containsEntry(dest, "a/b.txt"));
+      assertTrue("Result doesn't contain 'attic'", ZipUtil.containsEntry(dest, "attic/treasure.txt"));
+      assertTrue("Entry 'a/b.txt' should be preserved when removing dir 'a/b'", ZipUtil.containsEntry(dest, "a/b.txt"));
       assertFalse("Entry in a removed dir is still there: 'a/b/c.txt'", ZipUtil.containsEntry(dest, "a/b/c.txt"));
       assertTrue("Result doesn't contain added entry", ZipUtil.containsEntry(dest, fileName));
 
@@ -147,8 +211,8 @@ public class ZipsTest extends TestCase {
       Zips.get(workFile).addEntry(new FileSource(fileName, newEntry)).removeEntries(new String[] { "bar.txt", "a/b" }).process();
       assertFalse("Result zip still contains 'bar.txt'", ZipUtil.containsEntry(workFile, "bar.txt"));
       assertFalse("Result zip still contains dir 'a/b'", ZipUtil.containsEntry(workFile, "a/b"));
-      assertTrue("Result doesn't containt 'attic'", ZipUtil.containsEntry(workFile, "attic/treasure.txt"));
-      assertTrue("Entry whose prefix is dir name is removed too: 'b.txt'", ZipUtil.containsEntry(workFile, "a/b.txt"));
+      assertTrue("Result doesn't contain 'attic'", ZipUtil.containsEntry(workFile, "attic/treasure.txt"));
+      assertTrue("Entry 'a/b.txt' should be preserved when removing dir 'a/b'", ZipUtil.containsEntry(workFile, "a/b.txt"));
       assertFalse("Entry in a removed dir is still there: 'a/b/c.txt'", ZipUtil.containsEntry(workFile, "a/b/c.txt"));
       assertTrue("Result doesn't contain added entry", ZipUtil.containsEntry(workFile, fileName));
 
@@ -187,9 +251,9 @@ public class ZipsTest extends TestCase {
     File dest = File.createTempFile("temp", ".zip");
     try {
       Zips.get(src).addEntry(new FileSource(filename, newEntry)).removeEntry(filename).destination(dest).process();
-      assertTrue("Result zip misses entry 'foo.txt'", ZipUtil.containsEntry(dest, "foo.txt"));
-      assertTrue("Result zip misses entry 'foo1.txt'", ZipUtil.containsEntry(dest, "foo1.txt"));
-      assertTrue("Result zip misses entry 'foo2.txt'", ZipUtil.containsEntry(dest, "foo2.txt"));
+      assertTrue("Result zip is missing entry 'foo.txt'", ZipUtil.containsEntry(dest, "foo.txt"));
+      assertTrue("Result zip is missing entry 'foo1.txt'", ZipUtil.containsEntry(dest, "foo1.txt"));
+      assertTrue("Result zip is missing entry 'foo2.txt'", ZipUtil.containsEntry(dest, "foo2.txt"));
       assertTrue("Result doesn't contain " + filename, ZipUtil.containsEntry(dest, filename));
       assertFalse(filename + " entry did not change", ZipUtil.entryEquals(src, dest, filename));
     }
@@ -278,7 +342,7 @@ public class ZipsTest extends TestCase {
     assertTrue(dest.exists());
     assertTrue(ZipUtil.containsEntry(dest, "TestFile.txt"));
     assertTrue(ZipUtil.containsEntry(dest, "TestFile-II.txt"));
-    assertFalse(ZipUtil.containsEntry(dest, "log4j.properties"));
+    assertFalse(ZipUtil.containsEntry(dest, "simplelogger.properties"));
   }
 
   public void testPackEntries() throws Exception {
@@ -475,8 +539,8 @@ public class ZipsTest extends TestCase {
 
       Zips.get(src).addEntry(new FileSource(fileName, newEntry)).addTransformer(fileName, transformer).destination(dest).process();
 
-      assertTrue("Result doesn't containt 'attic'", ZipUtil.containsEntry(dest, "attic/treasure.txt"));
-      assertTrue("Entry whose prefix is dir name is removed too: 'b.txt'", ZipUtil.containsEntry(dest, "a/b.txt"));
+      assertTrue("Result doesn't contain 'attic'", ZipUtil.containsEntry(dest, "attic/treasure.txt"));
+      assertTrue("Entry 'a/b.txt' should be preserved when removing dir 'a/b'", ZipUtil.containsEntry(dest, "a/b.txt"));
       assertTrue("Result doesn't contain added entry", ZipUtil.containsEntry(dest, fileName));
 
       boolean contentIsUpper = new String(ZipUtil.unpackEntry(dest, fileName)).startsWith("I'M A TEST FILE");
@@ -558,9 +622,7 @@ public class ZipsTest extends TestCase {
 
   public void testUnpackImplicit() throws IOException {
     File original = new File(MainExamplesTest.DEMO_ZIP);
-    final File dest = File.createTempFile("temp", null);
-    FileUtils.deleteQuietly(dest);
-    dest.mkdirs();
+    final File dest = Files.createTempDirectory("temp").toFile();
     Zips.get(original).destination(dest).process();
     assertTrue(dest.isDirectory());
     ZipUtil.iterate(original, new ZipInfoCallback() {

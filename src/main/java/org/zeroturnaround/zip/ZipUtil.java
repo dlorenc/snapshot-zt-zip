@@ -1139,8 +1139,13 @@ public final class ZipUtil {
     /* If we see the relative traversal string of ".." we need to make sure
      * that the outputdir + name doesn't leave the outputdir. See
      * DirectoryTraversalMaliciousTest for details.
+     *
+     * IMPORTANT: This optimization of checking for ".." before calling `getCanonicalFile()` seems to be safe only for
+     * the `java.io.File` API. If this is ever refactored to use `java.nio.file.Path#resolve(String)` this optimization
+     * must be omitted because `resolve` ignores the parent if the child is absolute (e.g. "/etc" or "C:/my-dir"),
+     * without it containing ".."
      */
-    if (name.indexOf("..") != -1 && !destFile.getCanonicalPath().startsWith(outputDir.getCanonicalPath())) {
+    if (name.indexOf("..") != -1 && !destFile.getCanonicalFile().toPath().startsWith(outputDir.getCanonicalFile().toPath())) {
       throw new MaliciousZipException(outputDir, name);
     }
     return destFile;
@@ -1729,6 +1734,58 @@ public final class ZipUtil {
   }
 
   /**
+   * Compresses the given directory and all of its sub-directories into the passed in
+   * ZIP output stream. The entries are appended to the stream as-is; it is the
+   * responsibility of the caller to finish and close the stream properly, so further
+   * entries may be written before that. An empty directory simply adds no entries.
+   * <p>
+   * Unlike the {@link OutputStream}-based {@code pack} methods, this overload propagates
+   * {@link IOException} instead of wrapping it in an unchecked {@link ZipException}, since
+   * the caller owns the stream. Pass an already-open stream to this overload rather than to
+   * the {@link OutputStream} overloads, which would nest a new archive inside the stream.
+   *
+   * @param sourceDir
+   *          root directory.
+   * @param os
+   *          open ZIP output stream the entries are written to.
+   *
+   * @throws IOException
+   *          if writing an entry to the stream fails.
+   *
+   * @since 1.18
+   */
+  public static void pack(File sourceDir, ZipOutputStream os) throws IOException {
+    pack(sourceDir, os, IdentityNameMapper.INSTANCE);
+  }
+
+  /**
+   * Compresses the given directory and all of its sub-directories into the passed in
+   * ZIP output stream. The entries are appended to the stream as-is; it is the
+   * responsibility of the caller to finish and close the stream properly, so further
+   * entries may be written before that. An empty directory simply adds no entries.
+   * <p>
+   * Unlike the {@link OutputStream}-based {@code pack} methods, this overload propagates
+   * {@link IOException} instead of wrapping it in an unchecked {@link ZipException}, since
+   * the caller owns the stream. Pass an already-open stream to this overload rather than to
+   * the {@link OutputStream} overloads, which would nest a new archive inside the stream.
+   *
+   * @param sourceDir
+   *          root directory.
+   * @param os
+   *          open ZIP output stream the entries are written to.
+   * @param mapper
+   *          call-back for renaming the entries.
+   *
+   * @throws IOException
+   *          if writing an entry to the stream fails.
+   *
+   * @since 1.18
+   */
+  public static void pack(File sourceDir, ZipOutputStream os, NameMapper mapper) throws IOException {
+    pack(sourceDir, os, mapper, "", false);
+  }
+
+  /**
    * Compresses the given directory and all its sub-directories into a ZIP file.
    *
    * @param dir
@@ -1758,6 +1815,13 @@ public final class ZipUtil {
     for (int i = 0; i < filenames.length; i++) {
       String filename = filenames[i];
       File file = new File(dir, filename);
+      if (!file.exists()) {
+        // A broken (dangling) symbolic link is listed by dir.list() but cannot be read.
+        // Skip it so packing doesn't crash with a FileNotFoundException. Preserving the
+        // link itself is a separate feature and out of scope here.
+        log.debug("Skipping '{}' as it does not exist (e.g. a broken symbolic link).", file);
+        continue;
+      }
       boolean isDir = file.isDirectory();
       String path = pathPrefix + file.getName(); // NOSONAR
       if (isDir) {

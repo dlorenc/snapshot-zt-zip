@@ -24,6 +24,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -508,9 +509,9 @@ public class ZipUtilTest extends TestCase {
     File dest = File.createTempFile("temp", null);
     try {
       ZipUtil.removeEntry(src, "bar.txt", dest);
-      assertTrue("Result zip misses entry 'foo.txt'", ZipUtil.containsEntry(dest, "foo.txt"));
-      assertTrue("Result zip misses entry 'foo1.txt'", ZipUtil.containsEntry(dest, "foo1.txt"));
-      assertTrue("Result zip misses entry 'foo2.txt'", ZipUtil.containsEntry(dest, "foo2.txt"));
+      assertTrue("Result zip is missing entry 'foo.txt'", ZipUtil.containsEntry(dest, "foo.txt"));
+      assertTrue("Result zip is missing entry 'foo1.txt'", ZipUtil.containsEntry(dest, "foo1.txt"));
+      assertTrue("Result zip is missing entry 'foo2.txt'", ZipUtil.containsEntry(dest, "foo2.txt"));
       assertFalse("Result zip still contains 'bar.txt'", ZipUtil.containsEntry(dest, "bar.txt"));
     }
     finally {
@@ -541,7 +542,7 @@ public class ZipUtilTest extends TestCase {
       assertFalse("Result zip still contains 'bar.txt'", ZipUtil.containsEntry(dest, "bar.txt"));
       assertFalse("Result zip still contains dir 'a/b'", ZipUtil.containsEntry(dest, "a/b"));
       assertTrue("Result doesn't contain 'attic'", ZipUtil.containsEntry(dest, "attic/treasure.txt"));
-      assertTrue("Entry whose prefix is dir name is removed too: 'b.txt'", ZipUtil.containsEntry(dest, "a/b.txt"));
+      assertTrue("Entry 'a/b.txt' should be preserved when removing dir 'a/b'", ZipUtil.containsEntry(dest, "a/b.txt"));
       assertFalse("Entry in a removed dir is still there: 'a/b/c.txt'", ZipUtil.containsEntry(dest, "a/b/c.txt"));
 
     }
@@ -562,7 +563,7 @@ public class ZipUtilTest extends TestCase {
       assertFalse("Result zip still contains 'bar.txt'", ZipUtil.containsEntry(dest, "bar.txt"));
       assertFalse("Result zip still contains dir 'a/b'", ZipUtil.containsEntry(dest, "a/b"));
       assertTrue("Result doesn't contain 'attic'", ZipUtil.containsEntry(dest, "attic/treasure.txt"));
-      assertTrue("Entry whose prefix is dir name is removed too: 'b.txt'", ZipUtil.containsEntry(dest, "a/b.txt"));
+      assertTrue("Entry 'a/b.txt' should be preserved when removing dir 'a/b'", ZipUtil.containsEntry(dest, "a/b.txt"));
       assertFalse("Entry in a removed dir is still there: 'a/b/c.txt'", ZipUtil.containsEntry(dest, "a/b/c.txt"));
 
     }
@@ -687,10 +688,8 @@ public class ZipUtilTest extends TestCase {
 
   public void testUnwrapFile() throws Exception {
     File dest = File.createTempFile("temp", null);
-    File destDir = File.createTempFile("tempDir", null);
+    File destDir = Files.createTempDirectory("tempDir").toFile();
     try {
-      destDir.delete();
-      destDir.mkdir();
       String child = "TestFile.txt";
       File parent = file(child).getParentFile();
       ZipUtil.pack(parent, dest, true);
@@ -704,11 +703,9 @@ public class ZipUtilTest extends TestCase {
 
   public void testUnwrapStream() throws Exception {
     File dest = File.createTempFile("temp", null);
-    File destDir = File.createTempFile("tempDir", null);
+    File destDir = Files.createTempDirectory("tempDir").toFile();
     InputStream is = null;
     try {
-      destDir.delete();
-      destDir.mkdir();
       String child = "TestFile.txt";
       File parent = file(child).getParentFile();
       ZipUtil.pack(parent, dest, true);
@@ -724,10 +721,8 @@ public class ZipUtilTest extends TestCase {
 
   public void testUnwrapEntriesInRoot() throws Exception {
     File src = file("demo.zip");
-    File destDir = File.createTempFile("tempDir", null);
+    File destDir = Files.createTempDirectory("tempDir").toFile();
     try {
-      destDir.delete();
-      destDir.mkdir();
       ZipUtil.unwrap(src, destDir);
       fail("expected a ZipException, unwrapping with multiple roots is not supported");
     }
@@ -741,10 +736,8 @@ public class ZipUtilTest extends TestCase {
 
   public void testUnwrapMultipleRoots() throws Exception {
     File src = file("demo-dirs-only.zip");
-    File destDir = File.createTempFile("tempDir", null);
+    File destDir = Files.createTempDirectory("tempDir").toFile();
     try {
-      destDir.delete();
-      destDir.mkdir();
       ZipUtil.unwrap(src, destDir);
       fail("expected a ZipException, unwrapping with multiple roots is not supported");
     }
@@ -758,10 +751,8 @@ public class ZipUtilTest extends TestCase {
 
   public void testUnwrapSingleRootWithStructure() throws Exception {
     File src = file("demo-single-root-dir.zip");
-    File destDir = File.createTempFile("tempDir", null);
+    File destDir = Files.createTempDirectory("tempDir").toFile();
     try {
-      destDir.delete();
-      destDir.mkdir();
       ZipUtil.unwrap(src, destDir);
       assertTrue((new File(destDir, "b.txt")).exists());
       assertTrue((new File(destDir, "bad.txt")).exists());
@@ -775,10 +766,8 @@ public class ZipUtilTest extends TestCase {
 
   public void testUnwrapEmptyRootDir() throws Exception {
     File src = file("demo-single-empty-root-dir.zip");
-    File destDir = File.createTempFile("tempDir", null);
+    File destDir = Files.createTempDirectory("tempDir").toFile();
     try {
-      destDir.delete();
-      destDir.mkdir();
       ZipUtil.unwrap(src, destDir);
       assertTrue("Dest dir should be empty, root dir was shaved", destDir.list().length == 0);
     }
@@ -884,16 +873,8 @@ public class ZipUtilTest extends TestCase {
   public void testUnpackBackslashes() throws IOException {
     File initialSrc = file("backSlashTest.zip");
 
-    // lets create a temporary file and then use it as a dir
-    File dest = File.createTempFile("unpackEntryDir", null);
-
-    if(!(dest.delete())) {
-        throw new IOException("Could not delete temp file: " + dest.getAbsolutePath());
-    }
-
-    if(!(dest.mkdir())){
-        throw new IOException("Could not create temp directory: " + dest.getAbsolutePath());
-    }
+    // create a temporary directory to unpack into
+    File dest = Files.createTempDirectory("unpackEntryDir").toFile();
 
     // unpack the archive that has the backslashes
     // and double check that the file structure is preserved
@@ -925,5 +906,146 @@ public class ZipUtilTest extends TestCase {
     FileUtils.forceDelete(src);
     // As the ZIP file is empty then the unpack doesn't create the directory.
     // So this is why I don't have a forceDelete for the dest variable - FileUtils.forceDelete(dest);
+  }
+
+  public void testPackDirIntoExistingZipOutputStream() throws Exception {
+    File zip = File.createTempFile("pack-into-stream", ".zip");
+
+    ZipOutputStream out = new ZipOutputStream(new FileOutputStream(zip));
+    try {
+      // an entry written by the caller's own workflow before packing the directory
+      out.putNextEntry(new ZipEntry("manual.txt"));
+      out.write("manual".getBytes("UTF-8"));
+      out.closeEntry();
+
+      // the caller owns the stream; pack appends the directory's contents into it
+      ZipUtil.pack(new File("src/test/resources/testDirectory"), out);
+
+      // pack must not have finished the stream: the caller can keep appending
+      out.putNextEntry(new ZipEntry("after.txt"));
+      out.write("after".getBytes("UTF-8"));
+      out.closeEntry();
+    }
+    finally {
+      out.close();
+    }
+
+    assertTrue(ZipUtil.containsEntry(zip, "manual.txt"));
+    assertTrue(ZipUtil.containsEntry(zip, "after.txt"));
+    assertTrue(ZipUtil.containsEntry(zip, "testfileInTestDirectory.txt"));
+    assertTrue(ZipUtil.containsEntry(zip, "testSubdirectory/"));
+    assertTrue(ZipUtil.containsEntry(zip, "testSubdirectory/testFileInTestSubdirectory.txt"));
+
+    assertEquals("manual", new String(ZipUtil.unpackEntry(zip, "manual.txt"), "UTF-8"));
+    assertEquals("after", new String(ZipUtil.unpackEntry(zip, "after.txt"), "UTF-8"));
+    assertEquals("badabing", new String(ZipUtil.unpackEntry(zip, "testfileInTestDirectory.txt"), "UTF-8"));
+    assertEquals("badaboom", new String(ZipUtil.unpackEntry(zip, "testSubdirectory/testFileInTestSubdirectory.txt"), "UTF-8"));
+
+    FileUtils.forceDelete(zip);
+  }
+
+  public void testPackDirIntoExistingZipOutputStreamWithNameMapper() throws Exception {
+    File zip = File.createTempFile("pack-into-stream-mapper", ".zip");
+
+    NameMapper prefixMapper = new NameMapper() {
+      public String map(String name) {
+        return "renamed/" + name;
+      }
+    };
+
+    ZipOutputStream out = new ZipOutputStream(new FileOutputStream(zip));
+    try {
+      ZipUtil.pack(new File("src/test/resources/testDirectory"), out, prefixMapper);
+    }
+    finally {
+      out.close();
+    }
+
+    assertTrue(ZipUtil.containsEntry(zip, "renamed/testfileInTestDirectory.txt"));
+    assertTrue(ZipUtil.containsEntry(zip, "renamed/testSubdirectory/testFileInTestSubdirectory.txt"));
+    assertFalse(ZipUtil.containsEntry(zip, "testfileInTestDirectory.txt"));
+
+    FileUtils.forceDelete(zip);
+  }
+
+  public void testPackEmptyDirIntoExistingZipOutputStream() throws Exception {
+    File emptyDir = Files.createTempDirectory("empty-dir").toFile();
+    File zip = File.createTempFile("pack-empty-into-stream", ".zip");
+
+    ZipOutputStream out = new ZipOutputStream(new FileOutputStream(zip));
+    try {
+      out.putNextEntry(new ZipEntry("manual.txt"));
+      out.closeEntry();
+      // an empty directory must be a no-op, not a ZipException
+      ZipUtil.pack(emptyDir, out);
+    }
+    finally {
+      out.close();
+    }
+
+    assertTrue(ZipUtil.containsEntry(zip, "manual.txt"));
+    ZipFile zf = new ZipFile(zip);
+    try {
+      assertEquals(1, zf.size());
+    }
+    finally {
+      zf.close();
+    }
+
+    FileUtils.forceDelete(emptyDir);
+    FileUtils.forceDelete(zip);
+  }
+
+  public void testPackDirectoryWithBrokenSymlink() throws Exception {
+    File dir = Files.createTempDirectory("broken-symlink").toFile();
+    File zip = File.createTempFile("broken-symlink", ".zip");
+    try {
+      // Each name is both the file's path relative to the packed directory and the entry
+      // name it is expected to (not) have in the archive, so setup and assertions line up.
+      String goodEntry = "good.txt";
+      String linkEntry = "link.txt";
+      String targetEntry = "target.txt";
+      String subGoodEntry = "sub/subgood.txt";
+      String subLinkEntry = "sub/sublink.txt";
+      String subTargetEntry = "sub/subtarget.txt";
+
+      // A good file plus a symlink whose target we will delete, leaving the link dangling.
+      new File(dir, goodEntry).createNewFile();
+      File target = new File(dir, targetEntry);
+      target.createNewFile();
+      try {
+        Files.createSymbolicLink(new File(dir, linkEntry).toPath(), target.toPath());
+      }
+      catch (UnsupportedOperationException | IOException e) {
+        // This environment cannot create symbolic links (e.g. Windows without the required
+        // privilege), so the broken-link scenario cannot be exercised here. Skip the test.
+        return;
+      }
+
+      // The same arrangement nested in a subdirectory exercises the recursive pack path too.
+      new File(dir, "sub").mkdir();
+      new File(dir, subGoodEntry).createNewFile();
+      File subTarget = new File(dir, subTargetEntry);
+      subTarget.createNewFile();
+      Files.createSymbolicLink(new File(dir, subLinkEntry).toPath(), subTarget.toPath());
+
+      // Break both links: dir.list() still reports them but the files no longer exist.
+      FileUtils.forceDelete(target);
+      FileUtils.forceDelete(subTarget);
+
+      // Packing must not crash on the dangling links (issue #122).
+      ZipUtil.pack(dir, zip);
+
+      assertTrue("Result zip is missing entry '" + goodEntry + "'", ZipUtil.containsEntry(zip, goodEntry));
+      assertTrue("Result zip is missing entry '" + subGoodEntry + "'", ZipUtil.containsEntry(zip, subGoodEntry));
+      assertFalse("Result zip still contains broken symlink '" + linkEntry + "'", ZipUtil.containsEntry(zip, linkEntry));
+      assertFalse("Result zip still contains deleted target '" + targetEntry + "'", ZipUtil.containsEntry(zip, targetEntry));
+      assertFalse("Result zip still contains broken symlink '" + subLinkEntry + "'", ZipUtil.containsEntry(zip, subLinkEntry));
+      assertFalse("Result zip still contains deleted target '" + subTargetEntry + "'", ZipUtil.containsEntry(zip, subTargetEntry));
+    }
+    finally {
+      FileUtils.deleteQuietly(dir);
+      FileUtils.deleteQuietly(zip);
+    }
   }
 }
